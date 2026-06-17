@@ -1,0 +1,65 @@
+---
+- name: Network Devices Overview - Cisco IOS 
+  hosts: cisco
+  connection: ansible.netcommon.network_cli
+  gather_facts: false
+  vars:
+    output_dir: "~/my-ansible-project/device_reports"  
+  tasks:
+
+    - name: Gather facts from Cisco devices
+      cisco.ios.ios_facts:
+        gather_subset: all
+      register: device_facts
+      failed_when: device_facts is failed
+
+    - name: Create output directory 
+      ansible.builtin.file:
+        path: "{{ output_dir }}"
+        state: directory
+      delegate_to: localhost
+      run_once: true
+
+    - name: Display Device Overview
+      ansible.builtin.debug:
+        msg: |
+          =============================================
+            Device Information for {{ inventory_hostname }}
+          =============================================
+          Hostname       : {{ ansible_net_hostname | default('N/A') }}
+          Model          : {{ ansible_net_model | default('N/A') }}
+          Version        : {{ ansible_net_version | default('N/A') }}
+          Serial         : {{ ansible_net_serialnum | default('N/A') }}
+          Uptime         : {{ ansible_net_uptime | default('N/A') }}
+          IPv4 Addresses : {{ ansible_net_all_ipv4_addresses | join(', ') | default('N/A') }}
+          CPU Usage:
+          Last 5 secs    : {{ ansible_net_cpu_utilization.core.five_seconds }}%
+          Last 1 min     : {{ ansible_net_cpu_utilization.core.one_minute }}%
+          Last 5 mins    : {{ ansible_net_cpu_utilization.core.five_minutes }}%
+          Memory Usage   : {{ ansible_net_memfree_mb | int | default('N/A') }} MB free / {{ ansible_net_memtotal_mb | int | default('N/A') }} MB total
+          =============================================
+
+    - name: Save overview to text file (one per device)
+      ansible.builtin.copy:
+        content: |
+          =============================================
+            Device Information for {{ inventory_hostname }}
+          =============================================
+          Hostname        : {{ ansible_net_hostname | default('N/A') }}
+          Model           : {{ ansible_net_model | default('N/A') }}
+          Version         : {{ ansible_net_version | default('N/A') }}
+          Serial          : {{ ansible_net_serialnum | default('N/A') }}
+          Uptime          : {{ ansible_net_uptime | default('N/A') }}
+          Transport       : {{ ansible_net_api | default('N/A') }}
+          IPv4 Addresses  : {{ ansible_net_all_ipv4_addresses | join(', ') | default('N/A') }}
+          CPU Usage       : {{ ansible_net_cpu_utilization | default('N/A') }}
+          Memory Usage    : {{ ansible_net_memfree_mb | default('N/A') }} MB free / {{ ansible_net_memtotal_mb | default('N/A') }} MB total
+          =============================================
+        dest: "{{ output_dir }}/{{ inventory_hostname }}_overview.txt"
+      delegate_to: localhost
+
+    - name: Save raw facts for troubleshooting (JSON)
+      ansible.builtin.copy:
+        content: "{{ device_facts.ansible_facts | to_nice_json }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}_facts.json"
+      delegate_to: localhost
